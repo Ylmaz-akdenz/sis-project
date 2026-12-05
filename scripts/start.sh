@@ -12,6 +12,10 @@ on_exit() {
   local code=$?
   if [[ $code -ne 0 ]]; then
     log "start.sh failed with exit code ${code}"
+    if container_exists "${DB_CONTAINER:-}"; then
+      log "Last lines from ${DB_CONTAINER} logs:"
+      docker logs --tail 20 "$DB_CONTAINER" || true
+    fi
   fi
 }
 trap on_exit EXIT
@@ -34,14 +38,51 @@ ensure_volume() {
   fi
 }
 
+start_database() {
+  if container_running "$DB_CONTAINER"; then
+    log "Container ${DB_CONTAINER} is already running"
+  elif container_exists "$DB_CONTAINER"; then
+    docker start "$DB_CONTAINER" >/dev/null
+    log "Started existing container ${DB_CONTAINER}"
+  else
+    # PostgreSQL 18+ keeps its data under /var/lib/postgresql (see #17)
+    docker run -d \
+      --name "$DB_CONTAINER" \
+      --network "$NETWORK_NAME" \
+      --env-file "$ENV_FILE" \
+      -v "${VOLUME_NAME}:/var/lib/postgresql" \
+      postgres:latest >/dev/null
+    log "Created container ${DB_CONTAINER}"
+  fi
+}
+
+wait_for_database() {
+  local timeout=60
+  local waited=0
+
+  log "Waiting for PostgreSQL to accept connections..."
+  # -h 127.0.0.1 makes pg_isready use TCP, so it does not answer "ready"
+  # while the image is still running its first-time init with a temporary server.
+  until docker exec "$DB_CONTAINER" \
+      pg_isready -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" >/dev/null 2>&1; do
+    if (( waited >= timeout )); then
+      die "PostgreSQL was not ready after ${timeout} seconds"
+    fi
+    sleep 2
+    waited=$((waited + 2))
+  done
+  log "PostgreSQL is ready (waited ${waited}s)"
+}
+
 main() {
   require_docker
   load_env
 
   ensure_network
   ensure_volume
+  start_database
+  wait_for_database
 
-  log "TODO: start ${DB_CONTAINER} and wait with pg_isready"
   log "TODO: build the app image and run ${APP_CONTAINER}"
   log "start.sh finished"
 }
