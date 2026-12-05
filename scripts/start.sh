@@ -1,12 +1,17 @@
 #!/usr/bin/env bash
 #
 # start.sh - starts the SIS system (PostgreSQL + app container).
-# Safe to run more than once: existing resources are reused.
+# Safe to run more than once: the network, volume and database are reused.
+# The app container is recreated each time so it runs the newly built image.
 
 set -euo pipefail
 
 # shellcheck source=lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+
+# Becomes 1 once this run has created the app container. If a later step
+# fails, on_exit removes that container. sis-db is kept so its logs can be read.
+app_created=0
 
 on_exit() {
   local code=$?
@@ -15,6 +20,10 @@ on_exit() {
     if container_exists "${DB_CONTAINER:-}"; then
       log "Last lines from ${DB_CONTAINER} logs:"
       docker logs --tail 20 "$DB_CONTAINER" || true
+    fi
+    if [[ $app_created -eq 1 ]]; then
+      docker rm -f "$APP_CONTAINER" >/dev/null 2>&1 || true
+      log "Removed half-started container ${APP_CONTAINER}"
     fi
   fi
 }
@@ -74,6 +83,40 @@ wait_for_database() {
   log "PostgreSQL is ready (waited ${waited}s)"
 }
 
+build_app_image() {
+  log "Building image $(app_image) (first build can take a few minutes)..."
+  docker build -q -t "$(app_image)" "$PROJECT_ROOT" >/dev/null
+  log "Image $(app_image) is ready"
+}
+
+start_app() {
+  # The app container keeps no data (that lives in the sis-db volume),
+  # so it is safe to recreate it with the image that was just built.
+  if container_exists "$APP_CONTAINER"; then
+    docker rm -f "$APP_CONTAINER" >/dev/null
+    log "Removed old container ${APP_CONTAINER}"
+  fi
+
+  # The app container stays up with `sleep infinity` so ./sis can run
+  # commands in it with docker exec (see #7). --init lets it stop quickly.
+  docker run -d --init \
+    --name "$APP_CONTAINER" \
+    --network "$NETWORK_NAME" \
+    --env-file "$ENV_FILE" \
+    --entrypoint sleep \
+    "$(app_image)" infinity >/dev/null
+  app_created=1
+  log "Created container ${APP_CONTAINER}"
+}
+
+check_app_network() {
+  if docker exec "$APP_CONTAINER" getent hosts "$DB_HOST" >/dev/null; then
+    log "${APP_CONTAINER} can reach ${DB_HOST} on ${NETWORK_NAME}"
+  else
+    die "${APP_CONTAINER} cannot resolve ${DB_HOST} on ${NETWORK_NAME}"
+  fi
+}
+
 main() {
   require_docker
   load_env
@@ -83,8 +126,11 @@ main() {
   start_database
   wait_for_database
 
-  log "TODO: build the app image and run ${APP_CONTAINER}"
-  log "start.sh finished"
+  build_app_image
+  start_app
+  check_app_network
+
+  log "start.sh finished. Try: ./sis --help"
 }
 
 main "$@"
