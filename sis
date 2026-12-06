@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+#
+# sis - runs the SIS command line tool inside the sis-app container.
+# Usage: ./sis <command> [options]    (start the system first with ./scripts/start.sh)
+
+set -euo pipefail
+
+# shellcheck source=scripts/lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/scripts/lib.sh"
+
+load_env
+container_running "$APP_CONTAINER" \
+  || die "${APP_CONTAINER} is not running. Start it with: ./scripts/start.sh"
+
+exec docker exec "$APP_CONTAINER" sis "$@"
