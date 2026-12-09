@@ -2,7 +2,7 @@
 FROM ubuntu:24.04 AS build
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends g++ cmake make \
+    && apt-get install -y --no-install-recommends g++ cmake make pkg-config libpqxx-dev \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /src
@@ -13,8 +13,12 @@ COPY src/ src/
 RUN cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
     && cmake --build build
 
-# Runtime stage: only the binary, no compiler
+# Runtime stage: the binary and the libraries it needs, no compiler
 FROM ubuntu:24.04
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libpqxx-7.8t64 \
+    && rm -rf /var/lib/apt/lists/*
 
 RUN useradd --create-home --shell /usr/sbin/nologin sis
 
