@@ -38,4 +38,22 @@ pqxx::connection connect(const DbConfig& config) {
     return pqxx::connection(conn_str);
 }
 
+void create_tables(pqxx::connection& conn) {
+    // IF NOT EXISTS: running init a second time does not fail
+    const char* sql =
+        "CREATE TABLE IF NOT EXISTS students ("
+        "  id          INTEGER PRIMARY KEY CHECK (id > 0),"
+        "  name        VARCHAR(50)  NOT NULL,"
+        "  surname     VARCHAR(50)  NOT NULL,"
+        "  department  VARCHAR(100) NOT NULL,"
+        "  email       VARCHAR(100) NOT NULL UNIQUE,"
+        "  created_at  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,"
+        "  updated_at  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP"
+        ")";
+
+    pqxx::work tx(conn);
+    tx.exec(sql);
+    tx.commit();
+}
+
 }  // namespace sis
