@@ -4,6 +4,7 @@
 #include <pqxx/pqxx>
 
 #include "sis/db.hpp"
+#include "sis/validator.hpp"
 #include "sis/version.hpp"
 
 namespace {
@@ -14,9 +15,9 @@ void print_usage() {
               << "Commands:\n"
               << "  init     Create the students table\n"
               << "  ping     Check the connection to the database\n"
+              << "  add      Add a student: sis add <id> <name> <surname> <department> <email>\n"
               << "\n"
               << "Commands (not implemented yet):\n"
-              << "  add      Add a student\n"
               << "  list     List students\n"
               << "  update   Update a student\n"
               << "  delete   Delete a student\n"
@@ -61,6 +62,44 @@ int run_init() {
     }
 }
 
+// sis add <id> <name> <surname> <department> <email>
+// For now it only checks the input. Saving to the database comes next.
+int run_add(int argc, char* argv[]) {
+    if (argc != 7) {
+        std::cerr << "Usage: sis add <id> <name> <surname> <department> <email>\n";
+        return 1;
+    }
+
+    std::string id_text = argv[2];
+    std::string name = argv[3];
+    std::string surname = argv[4];
+    std::string department = argv[5];
+    std::string email = argv[6];
+
+    // stop at the first problem and show it
+    std::string error = sis::check_id(id_text);
+    if (error.empty()) {
+        error = sis::check_name(name, "name");
+    }
+    if (error.empty()) {
+        error = sis::check_name(surname, "surname");
+    }
+    if (error.empty()) {
+        error = sis::check_department(department);
+    }
+    if (error.empty()) {
+        error = sis::check_email(email);
+    }
+
+    if (!error.empty()) {
+        std::cerr << "Invalid input: " << error << "\n";
+        return 2;
+    }
+
+    std::cout << "Input is valid (saving is not implemented yet)\n";
+    return 0;
+}
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -84,6 +123,9 @@ int main(int argc, char* argv[]) {
     }
     if (command == "init") {
         return run_init();
+    }
+    if (command == "add") {
+        return run_add(argc, argv);
     }
 
     std::cerr << "Unknown command: " << command << "\n";
