@@ -22,4 +22,7 @@ DbConfig load_db_config();
 // Opens a connection to PostgreSQL. Throws if it fails.
 pqxx::connection connect(const DbConfig& config);
 
+// Creates the students table if it does not exist yet.
+void create_tables(pqxx::connection& conn);
+
 }  // namespace sis

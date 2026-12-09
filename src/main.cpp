@@ -12,6 +12,7 @@ void print_usage() {
     std::cout << "Usage: sis <command> [options]\n"
               << "\n"
               << "Commands:\n"
+              << "  init     Create the students table\n"
               << "  ping     Check the connection to the database\n"
               << "\n"
               << "Commands (not implemented yet):\n"
@@ -46,6 +47,20 @@ int run_ping() {
     }
 }
 
+// Creates the students table. Safe to run more than once.
+int run_init() {
+    try {
+        sis::DbConfig config = sis::load_db_config();
+        pqxx::connection conn = sis::connect(config);
+        sis::create_tables(conn);
+        std::cout << "Table students is ready\n";
+        return 0;
+    } catch (const std::exception& e) {
+        std::cerr << "Database error: " << e.what() << "\n";
+        return 3;
+    }
+}
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -66,6 +81,9 @@ int main(int argc, char* argv[]) {
     }
     if (command == "ping") {
         return run_ping();
+    }
+    if (command == "init") {
+        return run_init();
     }
 
     std::cerr << "Unknown command: " << command << "\n";
