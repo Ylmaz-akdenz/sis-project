@@ -16,5 +16,6 @@ https://hub.docker.com/r/fbu230304015/sis-project-app
     ./scripts/status.sh       # show containers, network and volume
     ./scripts/stop.sh         # stop everything, the data volume is kept
     ./scripts/push.sh         # build for amd64 and arm64 and push to Docker Hub
+    ./scripts/reset.sh        # delete everything, including the data volume
 
 Full installation and usage docs will be added in INSTALL.md and MANUAL.md.
