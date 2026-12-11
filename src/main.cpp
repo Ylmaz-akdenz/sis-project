@@ -7,6 +7,8 @@
 #include <pqxx/pqxx>
 
 #include "sis/db.hpp"
+#include "sis/exit_codes.hpp"
+#include "sis/logger.hpp"
 #include "sis/options.hpp"
 #include "sis/validator.hpp"
 #include "sis/version.hpp"
@@ -28,11 +30,30 @@ void print_usage() {
               << "\n"
               << "Options:\n"
               << "  -h, --help   Show this help\n"
-              << "  --version    Show the version\n";
+              << "  --version    Show the version\n"
+              << "\n"
+              << "Exit codes: 0 ok, 1 usage error, 2 invalid input, 3 database error\n";
+}
+
+// Shows an error to the user, writes it to the log and returns the exit code.
+int fail(int code, std::string message) {
+    // libpq messages can end with a newline, remove it so the output stays tidy
+    while (!message.empty() && message.back() == '\n') {
+        message.pop_back();
+    }
+    std::cerr << message << "\n";
+    sis::log_error(message);
+    return code;
+}
+
+// Shows a success message, writes it to the log and returns kExitOk.
+int done(const std::string& message) {
+    std::cout << message << "\n";
+    sis::log_info(message);
+    return sis::kExitOk;
 }
 
 // Connects to the database and prints the server version.
-// Returns 0 if it works, 3 if the database cannot be reached.
 int run_ping() {
     try {
         sis::DbConfig config = sis::load_db_config();
@@ -42,13 +63,14 @@ int run_ping() {
         pqxx::result r = tx.exec("SELECT version()");
         tx.commit();
 
-        std::cout << "Connected to " << config.name << " on "
-                  << config.host << ":" << config.port << "\n";
+        std::string where = "Connected to " + config.name + " on " +
+                            config.host + ":" + config.port;
+        std::cout << where << "\n";
         std::cout << r[0][0].as<std::string>() << "\n";
-        return 0;
+        sis::log_info(where);
+        return sis::kExitOk;
     } catch (const std::exception& e) {
-        std::cerr << "Database error: " << e.what() << "\n";
-        return 3;
+        return fail(sis::kExitDatabase, std::string("Database error: ") + e.what());
     }
 }
 
@@ -58,11 +80,9 @@ int run_init() {
         sis::DbConfig config = sis::load_db_config();
         pqxx::connection conn = sis::connect(config);
         sis::create_tables(conn);
-        std::cout << "Table students is ready\n";
-        return 0;
+        return done("Table students is ready");
     } catch (const std::exception& e) {
-        std::cerr << "Database error: " << e.what() << "\n";
-        return 3;
+        return fail(sis::kExitDatabase, std::string("Database error: ") + e.what());
     }
 }
 
@@ -82,10 +102,10 @@ int run_add(int argc, char* argv[]) {
         }
     }
     if (!error.empty()) {
-        std::cerr << "Usage error: " << error << "\n";
+        int code = fail(sis::kExitUsage, "Usage error: " + error);
         std::cerr << "Usage: sis add --id <id> --name <name> --surname <surname> "
                      "--dept <department> --email <email>\n";
-        return 1;
+        return code;
     }
 
     // stop at the first problem and show it
@@ -103,8 +123,7 @@ int run_add(int argc, char* argv[]) {
         error = sis::check_email(opts["email"]);
     }
     if (!error.empty()) {
-        std::cerr << "Invalid input: " << error << "\n";
-        return 2;
+        return fail(sis::kExitInvalidInput, "Invalid input: " + error);
     }
 
     sis::Student s;
@@ -118,28 +137,25 @@ int run_add(int argc, char* argv[]) {
         sis::DbConfig config = sis::load_db_config();
         pqxx::connection conn = sis::connect(config);
         sis::insert_student(conn, s);
-        std::cout << "Added student " << s.id << " (" << s.name << " " << s.surname << ")\n";
-        return 0;
+        return done("Added student " + std::to_string(s.id) + " (" + s.name + " " + s.surname + ")");
     } catch (const pqxx::unique_violation& e) {
         // the database tells us which unique rule was broken
         std::string msg = e.what();
         if (msg.find("students_email_key") != std::string::npos) {
-            std::cerr << "Invalid input: a student with email " << s.email << " already exists\n";
-        } else {
-            std::cerr << "Invalid input: a student with id " << s.id << " already exists\n";
+            return fail(sis::kExitInvalidInput,
+                        "Invalid input: a student with email " + s.email + " already exists");
         }
-        return 2;
+        return fail(sis::kExitInvalidInput,
+                    "Invalid input: a student with id " + std::to_string(s.id) + " already exists");
     } catch (const std::exception& e) {
-        std::cerr << "Database error: " << e.what() << "\n";
-        return 3;
+        return fail(sis::kExitDatabase, std::string("Database error: ") + e.what());
     }
 }
 
 // sis list
 int run_list(int argc) {
     if (argc != 2) {
-        std::cerr << "Usage: sis list\n";
-        return 1;
+        return fail(sis::kExitUsage, "Usage: sis list");
     }
 
     try {
@@ -148,8 +164,7 @@ int run_list(int argc) {
         std::vector<sis::Student> students = sis::list_students(conn);
 
         if (students.empty()) {
-            std::cout << "No students found\n";
-            return 0;
+            return done("No students found");
         }
 
         std::cout << std::left
@@ -165,46 +180,9 @@ int run_list(int argc) {
                       << std::setw(25) << s.department
                       << s.email << "\n";
         }
-        std::cout << students.size() << " student(s)\n";
-        return 0;
+        return done(std::to_string(students.size()) + " student(s)");
     } catch (const std::exception& e) {
-        std::cerr << "Database error: " << e.what() << "\n";
-        return 3;
-    }
-}
-
-// sis delete --id <id>
-int run_delete(int argc, char* argv[]) {
-    std::map<std::string, std::string> opts;
-    std::string error = sis::parse_options(argc, argv, 2, {"id"}, opts);
-    if (error.empty() && opts.count("id") == 0) {
-        error = "missing --id";
-    }
-    if (!error.empty()) {
-        std::cerr << "Usage error: " << error << "\n";
-        std::cerr << "Usage: sis delete --id <id>\n";
-        return 1;
-    }
-
-    error = sis::check_id(opts["id"]);
-    if (!error.empty()) {
-        std::cerr << "Invalid input: " << error << "\n";
-        return 2;
-    }
-    int id = std::stoi(opts["id"]);
-
-    try {
-        sis::DbConfig config = sis::load_db_config();
-        pqxx::connection conn = sis::connect(config);
-        if (!sis::delete_student(conn, id)) {
-            std::cerr << "Invalid input: no student with id " << id << "\n";
-            return 2;
-        }
-        std::cout << "Deleted student " << id << "\n";
-        return 0;
-    } catch (const std::exception& e) {
-        std::cerr << "Database error: " << e.what() << "\n";
-        return 3;
+        return fail(sis::kExitDatabase, std::string("Database error: ") + e.what());
     }
 }
 
@@ -220,10 +198,10 @@ int run_update(int argc, char* argv[]) {
         error = "give at least one field to change (--name, --surname, --dept or --email)";
     }
     if (!error.empty()) {
-        std::cerr << "Usage error: " << error << "\n";
+        int code = fail(sis::kExitUsage, "Usage error: " + error);
         std::cerr << "Usage: sis update --id <id> [--name <name>] [--surname <surname>] "
                      "[--dept <department>] [--email <email>]\n";
-        return 1;
+        return code;
     }
 
     // only check the fields that were given
@@ -241,8 +219,7 @@ int run_update(int argc, char* argv[]) {
         error = sis::check_email(opts["email"]);
     }
     if (!error.empty()) {
-        std::cerr << "Invalid input: " << error << "\n";
-        return 2;
+        return fail(sis::kExitInvalidInput, "Invalid input: " + error);
     }
 
     // fields that were not given stay empty, update_student keeps their old value
@@ -265,17 +242,47 @@ int run_update(int argc, char* argv[]) {
         sis::DbConfig config = sis::load_db_config();
         pqxx::connection conn = sis::connect(config);
         if (!sis::update_student(conn, changes)) {
-            std::cerr << "Invalid input: no student with id " << changes.id << "\n";
-            return 2;
+            return fail(sis::kExitInvalidInput,
+                        "Invalid input: no student with id " + std::to_string(changes.id));
         }
-        std::cout << "Updated student " << changes.id << "\n";
-        return 0;
+        return done("Updated student " + std::to_string(changes.id));
     } catch (const pqxx::unique_violation& e) {
-        std::cerr << "Invalid input: a student with email " << changes.email << " already exists\n";
-        return 2;
+        return fail(sis::kExitInvalidInput,
+                    "Invalid input: a student with email " + changes.email + " already exists");
     } catch (const std::exception& e) {
-        std::cerr << "Database error: " << e.what() << "\n";
-        return 3;
+        return fail(sis::kExitDatabase, std::string("Database error: ") + e.what());
+    }
+}
+
+// sis delete --id <id>
+int run_delete(int argc, char* argv[]) {
+    std::map<std::string, std::string> opts;
+    std::string error = sis::parse_options(argc, argv, 2, {"id"}, opts);
+    if (error.empty() && opts.count("id") == 0) {
+        error = "missing --id";
+    }
+    if (!error.empty()) {
+        int code = fail(sis::kExitUsage, "Usage error: " + error);
+        std::cerr << "Usage: sis delete --id <id>\n";
+        return code;
+    }
+
+    error = sis::check_id(opts["id"]);
+    if (!error.empty()) {
+        return fail(sis::kExitInvalidInput, "Invalid input: " + error);
+    }
+    int id = std::stoi(opts["id"]);
+
+    try {
+        sis::DbConfig config = sis::load_db_config();
+        pqxx::connection conn = sis::connect(config);
+        if (!sis::delete_student(conn, id)) {
+            return fail(sis::kExitInvalidInput,
+                        "Invalid input: no student with id " + std::to_string(id));
+        }
+        return done("Deleted student " + std::to_string(id));
+    } catch (const std::exception& e) {
+        return fail(sis::kExitDatabase, std::string("Database error: ") + e.what());
     }
 }
 
@@ -284,19 +291,28 @@ int run_update(int argc, char* argv[]) {
 int main(int argc, char* argv[]) {
     if (argc < 2) {
         print_usage();
-        return 1;
+        return sis::kExitUsage;
     }
 
     std::string command = argv[1];
 
     if (command == "-h" || command == "--help") {
         print_usage();
-        return 0;
+        return sis::kExitOk;
     }
     if (command == "--version") {
         std::cout << "sis " << sis::kVersion << "\n";
-        return 0;
+        return sis::kExitOk;
     }
+
+    // write the whole command to the log, for example "run: sis delete --id 1001"
+    std::string line = "sis";
+    for (int i = 1; i < argc; i++) {
+        line += " ";
+        line += argv[i];
+    }
+    sis::log_info("run: " + line);
+
     if (command == "ping") {
         return run_ping();
     }
@@ -309,14 +325,14 @@ int main(int argc, char* argv[]) {
     if (command == "list") {
         return run_list(argc);
     }
-    if (command == "delete") {
-        return run_delete(argc, argv);
-    }
     if (command == "update") {
         return run_update(argc, argv);
     }
+    if (command == "delete") {
+        return run_delete(argc, argv);
+    }
 
-    std::cerr << "Unknown command: " << command << "\n";
+    int code = fail(sis::kExitUsage, "Unknown command: " + command);
     print_usage();
-    return 1;
+    return code;
 }
