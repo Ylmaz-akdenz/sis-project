@@ -1,9 +1,13 @@
+#include <iomanip>
 #include <iostream>
+#include <map>
 #include <string>
+#include <vector>
 
 #include <pqxx/pqxx>
 
 #include "sis/db.hpp"
+#include "sis/options.hpp"
 #include "sis/validator.hpp"
 #include "sis/version.hpp"
 
@@ -15,10 +19,11 @@ void print_usage() {
               << "Commands:\n"
               << "  init     Create the students table\n"
               << "  ping     Check the connection to the database\n"
-              << "  add      Add a student: sis add <id> <name> <surname> <department> <email>\n"
+              << "  add      Add a student\n"
+              << "           sis add --id 1001 --name Ali --surname Yilmaz --dept CSE --email ali@school.edu\n"
+              << "  list     List all students\n"
               << "\n"
               << "Commands (not implemented yet):\n"
-              << "  list     List students\n"
               << "  update   Update a student\n"
               << "  delete   Delete a student\n"
               << "\n"
@@ -62,42 +67,111 @@ int run_init() {
     }
 }
 
-// sis add <id> <name> <surname> <department> <email>
-// For now it only checks the input. Saving to the database comes next.
+// sis add --id <id> --name <name> --surname <surname> --dept <department> --email <email>
 int run_add(int argc, char* argv[]) {
-    if (argc != 7) {
-        std::cerr << "Usage: sis add <id> <name> <surname> <department> <email>\n";
+    const std::vector<std::string> keys = {"id", "name", "surname", "dept", "email"};
+    std::map<std::string, std::string> opts;
+
+    std::string error = sis::parse_options(argc, argv, 2, keys, opts);
+    if (error.empty()) {
+        // every option is required for add
+        for (const std::string& key : keys) {
+            if (opts.count(key) == 0) {
+                error = "missing --" + key;
+                break;
+            }
+        }
+    }
+    if (!error.empty()) {
+        std::cerr << "Usage error: " << error << "\n";
+        std::cerr << "Usage: sis add --id <id> --name <name> --surname <surname> "
+                     "--dept <department> --email <email>\n";
         return 1;
     }
 
-    std::string id_text = argv[2];
-    std::string name = argv[3];
-    std::string surname = argv[4];
-    std::string department = argv[5];
-    std::string email = argv[6];
-
     // stop at the first problem and show it
-    std::string error = sis::check_id(id_text);
+    error = sis::check_id(opts["id"]);
     if (error.empty()) {
-        error = sis::check_name(name, "name");
+        error = sis::check_name(opts["name"], "name");
     }
     if (error.empty()) {
-        error = sis::check_name(surname, "surname");
+        error = sis::check_name(opts["surname"], "surname");
     }
     if (error.empty()) {
-        error = sis::check_department(department);
+        error = sis::check_department(opts["dept"]);
     }
     if (error.empty()) {
-        error = sis::check_email(email);
+        error = sis::check_email(opts["email"]);
     }
-
     if (!error.empty()) {
         std::cerr << "Invalid input: " << error << "\n";
         return 2;
     }
 
-    std::cout << "Input is valid (saving is not implemented yet)\n";
-    return 0;
+    sis::Student s;
+    s.id = std::stoi(opts["id"]);
+    s.name = opts["name"];
+    s.surname = opts["surname"];
+    s.department = opts["dept"];
+    s.email = opts["email"];
+
+    try {
+        sis::DbConfig config = sis::load_db_config();
+        pqxx::connection conn = sis::connect(config);
+        sis::insert_student(conn, s);
+        std::cout << "Added student " << s.id << " (" << s.name << " " << s.surname << ")\n";
+        return 0;
+    } catch (const pqxx::unique_violation& e) {
+        // the database tells us which unique rule was broken
+        std::string msg = e.what();
+        if (msg.find("students_email_key") != std::string::npos) {
+            std::cerr << "Invalid input: a student with email " << s.email << " already exists\n";
+        } else {
+            std::cerr << "Invalid input: a student with id " << s.id << " already exists\n";
+        }
+        return 2;
+    } catch (const std::exception& e) {
+        std::cerr << "Database error: " << e.what() << "\n";
+        return 3;
+    }
+}
+
+// sis list
+int run_list(int argc) {
+    if (argc != 2) {
+        std::cerr << "Usage: sis list\n";
+        return 1;
+    }
+
+    try {
+        sis::DbConfig config = sis::load_db_config();
+        pqxx::connection conn = sis::connect(config);
+        std::vector<sis::Student> students = sis::list_students(conn);
+
+        if (students.empty()) {
+            std::cout << "No students found\n";
+            return 0;
+        }
+
+        std::cout << std::left
+                  << std::setw(10) << "ID"
+                  << std::setw(15) << "NAME"
+                  << std::setw(15) << "SURNAME"
+                  << std::setw(25) << "DEPARTMENT"
+                  << "EMAIL" << "\n";
+        for (const sis::Student& s : students) {
+            std::cout << std::setw(10) << s.id
+                      << std::setw(15) << s.name
+                      << std::setw(15) << s.surname
+                      << std::setw(25) << s.department
+                      << s.email << "\n";
+        }
+        std::cout << students.size() << " student(s)\n";
+        return 0;
+    } catch (const std::exception& e) {
+        std::cerr << "Database error: " << e.what() << "\n";
+        return 3;
+    }
 }
 
 }  // namespace
@@ -126,6 +200,9 @@ int main(int argc, char* argv[]) {
     }
     if (command == "add") {
         return run_add(argc, argv);
+    }
+    if (command == "list") {
+        return run_list(argc);
     }
 
     std::cerr << "Unknown command: " << command << "\n";

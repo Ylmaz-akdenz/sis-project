@@ -56,4 +56,34 @@ void create_tables(pqxx::connection& conn) {
     tx.commit();
 }
 
+void insert_student(pqxx::connection& conn, const Student& s) {
+    pqxx::work tx(conn);
+    // $1..$5 are parameters. The values are sent separately from the SQL text,
+    // so input like O'Brien or a quote cannot change the query (no SQL injection).
+    tx.exec_params(
+        "INSERT INTO students (id, name, surname, department, email) "
+        "VALUES ($1, $2, $3, $4, $5)",
+        s.id, s.name, s.surname, s.department, s.email);
+    tx.commit();
+}
+
+std::vector<Student> list_students(pqxx::connection& conn) {
+    pqxx::work tx(conn);
+    pqxx::result rows = tx.exec(
+        "SELECT id, name, surname, department, email FROM students ORDER BY id");
+    tx.commit();
+
+    std::vector<Student> students;
+    for (const auto& row : rows) {
+        Student s;
+        s.id = row[0].as<int>();
+        s.name = row[1].as<std::string>();
+        s.surname = row[2].as<std::string>();
+        s.department = row[3].as<std::string>();
+        s.email = row[4].as<std::string>();
+        students.push_back(s);
+    }
+    return students;
+}
+
 }  // namespace sis

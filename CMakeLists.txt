@@ -9,7 +9,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(PQXX REQUIRED IMPORTED_TARGET libpqxx)
 
-add_executable(sis src/main.cpp src/db.cpp src/validator.cpp)
+add_executable(sis src/main.cpp src/db.cpp src/validator.cpp src/options.cpp)
 target_include_directories(sis PRIVATE include)
 target_compile_options(sis PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(sis PRIVATE PkgConfig::PQXX)

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 #include <pqxx/pqxx>
 
@@ -15,6 +16,15 @@ struct DbConfig {
     std::string password;
 };
 
+// One row of the students table.
+struct Student {
+    int id = 0;
+    std::string name;
+    std::string surname;
+    std::string department;
+    std::string email;
+};
+
 // Reads DB_HOST, DB_PORT, DB_NAME, DB_USER and DB_PASSWORD.
 // Throws std::runtime_error if one of them is missing.
 DbConfig load_db_config();
@@ -24,5 +34,11 @@ pqxx::connection connect(const DbConfig& config);
 
 // Creates the students table if it does not exist yet.
 void create_tables(pqxx::connection& conn);
+
+// Inserts one student. Throws pqxx::unique_violation if the id or email already exists.
+void insert_student(pqxx::connection& conn, const Student& s);
+
+// Returns all students ordered by id.
+std::vector<Student> list_students(pqxx::connection& conn);
 
 }  // namespace sis
