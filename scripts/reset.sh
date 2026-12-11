@@ -25,12 +25,16 @@ confirm() {
 }
 
 remove_volume() {
-  if volume_exists "$VOLUME_NAME"; then
-    docker volume rm "$VOLUME_NAME" >/dev/null
-    log "Removed volume ${VOLUME_NAME}"
-  else
-    log "Volume ${VOLUME_NAME} does not exist"
-  fi
+  # the database volume and the log volume
+  local volume
+  for volume in "$VOLUME_NAME" "$LOG_VOLUME_NAME"; do
+    if volume_exists "$volume"; then
+      docker volume rm "$volume" >/dev/null
+      log "Removed volume ${volume}"
+    else
+      log "Volume ${volume} does not exist"
+    fi
+  done
 }
 
 remove_images() {
