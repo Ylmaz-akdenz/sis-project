@@ -26,6 +26,8 @@ load_env() {
   # shellcheck source=/dev/null
   source "$ENV_FILE"
   set +a
+  # older .env files do not have this setting yet
+  : "${LOG_VOLUME_NAME:=sis-app-logs}"
 }
 
 network_exists() {

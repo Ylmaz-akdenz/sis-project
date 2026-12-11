@@ -111,6 +111,7 @@ start_app() {
     --name "$APP_CONTAINER" \
     --network "$NETWORK_NAME" \
     --env-file "$ENV_FILE" \
+    -v "${LOG_VOLUME_NAME}:/var/log/sis" \
     --entrypoint sleep \
     "$(app_image)" infinity >/dev/null
   app_created=1

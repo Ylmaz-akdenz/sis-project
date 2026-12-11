@@ -20,7 +20,10 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends libpqxx-7.8t64 \
     && rm -rf /var/lib/apt/lists/*
 
-RUN useradd --create-home --shell /usr/sbin/nologin sis
+# sis writes its log to /var/log/sis, start.sh mounts a volume there
+RUN useradd --create-home --shell /usr/sbin/nologin sis \
+    && mkdir -p /var/log/sis \
+    && chown sis:sis /var/log/sis
 
 COPY --from=build /src/build/sis /usr/local/bin/sis
 

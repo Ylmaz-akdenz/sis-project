@@ -55,6 +55,7 @@ main() {
   print_row "container" "$APP_CONTAINER" "$(container_status "$APP_CONTAINER")"
   print_row "network" "$NETWORK_NAME" "$(network_status "$NETWORK_NAME")"
   print_row "volume" "$VOLUME_NAME" "$(volume_status "$VOLUME_NAME")"
+  print_row "volume" "$LOG_VOLUME_NAME" "$(volume_status "$LOG_VOLUME_NAME")"
 }
 
 main "$@"
