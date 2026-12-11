@@ -29,6 +29,14 @@ on_exit() {
 }
 trap on_exit EXIT
 
+ensure_env_file() {
+  # On a fresh clone there is no .env yet, so start with the example values
+  if [[ ! -f "$ENV_FILE" ]]; then
+    cp "${PROJECT_ROOT}/.env.example" "$ENV_FILE"
+    log "Created .env from .env.example (default settings)"
+  fi
+}
+
 ensure_network() {
   if network_exists "$NETWORK_NAME"; then
     log "Network ${NETWORK_NAME} already exists"
@@ -117,8 +125,15 @@ check_app_network() {
   fi
 }
 
+init_database() {
+  # sis init uses CREATE TABLE IF NOT EXISTS, so it is safe on every start
+  docker exec "$APP_CONTAINER" sis init >/dev/null
+  log "Table students is ready"
+}
+
 main() {
   require_docker
+  ensure_env_file
   load_env
 
   ensure_network
@@ -129,6 +144,7 @@ main() {
   build_app_image
   start_app
   check_app_network
+  init_database
 
   log "start.sh finished. Try: ./sis --help"
 }
