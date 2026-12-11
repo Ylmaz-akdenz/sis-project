@@ -86,4 +86,12 @@ std::vector<Student> list_students(pqxx::connection& conn) {
     return students;
 }
 
+bool delete_student(pqxx::connection& conn, int id) {
+    pqxx::work tx(conn);
+    pqxx::result r = tx.exec_params("DELETE FROM students WHERE id = $1", id);
+    tx.commit();
+    // affected_rows is 0 when no student had this id
+    return r.affected_rows() > 0;
+}
+
 }  // namespace sis
