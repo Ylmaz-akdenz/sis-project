@@ -94,4 +94,43 @@ bool delete_student(pqxx::connection& conn, int id) {
     return r.affected_rows() > 0;
 }
 
+bool update_student(pqxx::connection& conn, const Student& changes) {
+    pqxx::work tx(conn);
+
+    // FOR UPDATE locks the row until commit, so nobody else can change it
+    // between our read and our write
+    pqxx::result old = tx.exec_params(
+        "SELECT name, surname, department, email FROM students WHERE id = $1 FOR UPDATE",
+        changes.id);
+    if (old.empty()) {
+        // no commit here: when tx goes out of scope the transaction is rolled back
+        return false;
+    }
+
+    // start from the old values and replace only the fields that were given
+    std::string name = old[0][0].as<std::string>();
+    std::string surname = old[0][1].as<std::string>();
+    std::string department = old[0][2].as<std::string>();
+    std::string email = old[0][3].as<std::string>();
+    if (!changes.name.empty()) {
+        name = changes.name;
+    }
+    if (!changes.surname.empty()) {
+        surname = changes.surname;
+    }
+    if (!changes.department.empty()) {
+        department = changes.department;
+    }
+    if (!changes.email.empty()) {
+        email = changes.email;
+    }
+
+    tx.exec_params(
+        "UPDATE students SET name = $2, surname = $3, department = $4, email = $5, "
+        "updated_at = CURRENT_TIMESTAMP WHERE id = $1",
+        changes.id, name, surname, department, email);
+    tx.commit();
+    return true;
+}
+
 }  // namespace sis

@@ -44,4 +44,8 @@ std::vector<Student> list_students(pqxx::connection& conn);
 // Deletes the student with this id. Returns false if there was no such student.
 bool delete_student(pqxx::connection& conn, int id);
 
+// Updates the student with changes.id. Empty fields in "changes" keep their old value.
+// Everything runs in one transaction. Returns false if there is no such student.
+bool update_student(pqxx::connection& conn, const Student& changes);
+
 }  // namespace sis
