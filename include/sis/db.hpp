@@ -41,4 +41,7 @@ void insert_student(pqxx::connection& conn, const Student& s);
 // Returns all students ordered by id.
 std::vector<Student> list_students(pqxx::connection& conn);
 
+// Deletes the student with this id. Returns false if there was no such student.
+bool delete_student(pqxx::connection& conn, int id);
+
 }  // namespace sis

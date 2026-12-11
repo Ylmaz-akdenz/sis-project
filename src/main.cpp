@@ -22,10 +22,10 @@ void print_usage() {
               << "  add      Add a student\n"
               << "           sis add --id 1001 --name Ali --surname Yilmaz --dept CSE --email ali@school.edu\n"
               << "  list     List all students\n"
+              << "  delete   Delete a student: sis delete --id 1001\n"
               << "\n"
               << "Commands (not implemented yet):\n"
               << "  update   Update a student\n"
-              << "  delete   Delete a student\n"
               << "\n"
               << "Options:\n"
               << "  -h, --help   Show this help\n"
@@ -174,6 +174,41 @@ int run_list(int argc) {
     }
 }
 
+// sis delete --id <id>
+int run_delete(int argc, char* argv[]) {
+    std::map<std::string, std::string> opts;
+    std::string error = sis::parse_options(argc, argv, 2, {"id"}, opts);
+    if (error.empty() && opts.count("id") == 0) {
+        error = "missing --id";
+    }
+    if (!error.empty()) {
+        std::cerr << "Usage error: " << error << "\n";
+        std::cerr << "Usage: sis delete --id <id>\n";
+        return 1;
+    }
+
+    error = sis::check_id(opts["id"]);
+    if (!error.empty()) {
+        std::cerr << "Invalid input: " << error << "\n";
+        return 2;
+    }
+    int id = std::stoi(opts["id"]);
+
+    try {
+        sis::DbConfig config = sis::load_db_config();
+        pqxx::connection conn = sis::connect(config);
+        if (!sis::delete_student(conn, id)) {
+            std::cerr << "Invalid input: no student with id " << id << "\n";
+            return 2;
+        }
+        std::cout << "Deleted student " << id << "\n";
+        return 0;
+    } catch (const std::exception& e) {
+        std::cerr << "Database error: " << e.what() << "\n";
+        return 3;
+    }
+}
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -203,6 +238,9 @@ int main(int argc, char* argv[]) {
     }
     if (command == "list") {
         return run_list(argc);
+    }
+    if (command == "delete") {
+        return run_delete(argc, argv);
     }
 
     std::cerr << "Unknown command: " << command << "\n";
