@@ -22,10 +22,9 @@ void print_usage() {
               << "  add      Add a student\n"
               << "           sis add --id 1001 --name Ali --surname Yilmaz --dept CSE --email ali@school.edu\n"
               << "  list     List all students\n"
+              << "  update   Update a student, only the given fields change\n"
+              << "           sis update --id 1001 --email ali.yilmaz@school.edu\n"
               << "  delete   Delete a student: sis delete --id 1001\n"
-              << "\n"
-              << "Commands (not implemented yet):\n"
-              << "  update   Update a student\n"
               << "\n"
               << "Options:\n"
               << "  -h, --help   Show this help\n"
@@ -209,6 +208,77 @@ int run_delete(int argc, char* argv[]) {
     }
 }
 
+// sis update --id <id> [--name <name>] [--surname <surname>] [--dept <department>] [--email <email>]
+int run_update(int argc, char* argv[]) {
+    std::map<std::string, std::string> opts;
+    std::string error = sis::parse_options(argc, argv, 2,
+                                           {"id", "name", "surname", "dept", "email"}, opts);
+    if (error.empty() && opts.count("id") == 0) {
+        error = "missing --id";
+    }
+    if (error.empty() && opts.size() < 2) {
+        error = "give at least one field to change (--name, --surname, --dept or --email)";
+    }
+    if (!error.empty()) {
+        std::cerr << "Usage error: " << error << "\n";
+        std::cerr << "Usage: sis update --id <id> [--name <name>] [--surname <surname>] "
+                     "[--dept <department>] [--email <email>]\n";
+        return 1;
+    }
+
+    // only check the fields that were given
+    error = sis::check_id(opts["id"]);
+    if (error.empty() && opts.count("name") > 0) {
+        error = sis::check_name(opts["name"], "name");
+    }
+    if (error.empty() && opts.count("surname") > 0) {
+        error = sis::check_name(opts["surname"], "surname");
+    }
+    if (error.empty() && opts.count("dept") > 0) {
+        error = sis::check_department(opts["dept"]);
+    }
+    if (error.empty() && opts.count("email") > 0) {
+        error = sis::check_email(opts["email"]);
+    }
+    if (!error.empty()) {
+        std::cerr << "Invalid input: " << error << "\n";
+        return 2;
+    }
+
+    // fields that were not given stay empty, update_student keeps their old value
+    sis::Student changes;
+    changes.id = std::stoi(opts["id"]);
+    if (opts.count("name") > 0) {
+        changes.name = opts["name"];
+    }
+    if (opts.count("surname") > 0) {
+        changes.surname = opts["surname"];
+    }
+    if (opts.count("dept") > 0) {
+        changes.department = opts["dept"];
+    }
+    if (opts.count("email") > 0) {
+        changes.email = opts["email"];
+    }
+
+    try {
+        sis::DbConfig config = sis::load_db_config();
+        pqxx::connection conn = sis::connect(config);
+        if (!sis::update_student(conn, changes)) {
+            std::cerr << "Invalid input: no student with id " << changes.id << "\n";
+            return 2;
+        }
+        std::cout << "Updated student " << changes.id << "\n";
+        return 0;
+    } catch (const pqxx::unique_violation& e) {
+        std::cerr << "Invalid input: a student with email " << changes.email << " already exists\n";
+        return 2;
+    } catch (const std::exception& e) {
+        std::cerr << "Database error: " << e.what() << "\n";
+        return 3;
+    }
+}
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -241,6 +311,9 @@ int main(int argc, char* argv[]) {
     }
     if (command == "delete") {
         return run_delete(argc, argv);
+    }
+    if (command == "update") {
+        return run_update(argc, argv);
     }
 
     std::cerr << "Unknown command: " << command << "\n";
