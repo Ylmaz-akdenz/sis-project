@@ -13,3 +13,15 @@ add_executable(sis src/main.cpp src/db.cpp src/validator.cpp src/options.cpp src
 target_include_directories(sis PRIVATE include)
 target_compile_options(sis PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(sis PRIVATE PkgConfig::PQXX)
+
+# Unit tests, only built with -DBUILD_TESTS=ON
+option(BUILD_TESTS "Build the unit tests" OFF)
+if(BUILD_TESTS)
+    enable_testing()
+    find_package(GTest REQUIRED)
+    add_executable(unit_tests tests/test_validator.cpp tests/test_options.cpp src/validator.cpp src/options.cpp)
+    target_include_directories(unit_tests PRIVATE include)
+    target_link_libraries(unit_tests PRIVATE GTest::gtest_main)
+    include(GoogleTest)
+    gtest_discover_tests(unit_tests)
+endif()

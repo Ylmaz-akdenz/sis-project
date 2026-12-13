@@ -13,6 +13,19 @@ COPY src/ src/
 RUN cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
     && cmake --build build
 
+# Test stage: builds and runs the unit tests (docker build --target test .)
+FROM build AS test
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libgtest-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY tests/ tests/
+
+RUN cmake -S . -B build-tests -DBUILD_TESTS=ON \
+    && cmake --build build-tests \
+    && ctest --test-dir build-tests --output-on-failure
+
 # Runtime stage: the binary and the libraries it needs, no compiler
 FROM ubuntu:24.04
 
