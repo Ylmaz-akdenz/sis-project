@@ -29,10 +29,10 @@ jobs:
       - name: Run the binary
         run: ./build/sis --version
 
-  unit-tests:
-    name: unit-tests
+  tests:
+    name: tests
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-      - name: Build and run the unit tests
+      - name: Run all tests
         run: ./scripts/test.sh
