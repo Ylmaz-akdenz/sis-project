@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
-# test.sh - builds and runs the unit tests inside Docker.
-# Uses the "test" stage of the Dockerfile, so no local compiler is needed.
+# test.sh - runs all tests: the unit tests (the "test" stage of the
+# Dockerfile) and the integration tests. Only Docker is needed.
 
 set -euo pipefail
 
@@ -23,3 +23,7 @@ require_docker
 log "Building and running the unit tests"
 docker build --target test --progress=plain "$project_dir"
 log "All unit tests passed"
+
+log "Running the integration tests"
+"$project_dir/scripts/integration_test.sh"
+log "All tests passed"
