@@ -24,7 +24,7 @@ System Programming term project, Fenerbahce University.
   +-------------------------+              +-------------------------+
   | sis-app                 |     SQL      | sis-db                  |
   | C++ CLI (libpqxx)       | -----------> | postgres:latest         |
-  | logs: /var/log/sis      |  port 5432   | data: /var/lib/postgresql|
+  | /var/log/sis            |  port 5432   | /var/lib/postgresql     |
   +------------+------------+              +------------+------------+
                |                                        |
         sis-app-logs                              sis-db-data
