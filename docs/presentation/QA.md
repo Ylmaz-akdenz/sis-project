@@ -30,7 +30,7 @@ and skips it. Only the app container is recreated, so it always uses the
 newest image.
 
 **6. How does `start.sh` wait for the database?**
-It runs `pg_isready` every second until PostgreSQL accepts connections,
+It runs `pg_isready` every 2 seconds until PostgreSQL accepts connections,
 for at most 60 seconds.
 
 **7. What do `set -euo pipefail` and `trap` do?**
