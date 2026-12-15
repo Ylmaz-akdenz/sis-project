@@ -26,6 +26,8 @@ load_env() {
   # shellcheck source=/dev/null
   source "$ENV_FILE"
   set +a
+  # older .env files do not have this setting yet
+  : "${LOG_VOLUME_NAME:=sis-app-logs}"
 }
 
 network_exists() {
@@ -44,7 +46,7 @@ container_running() {
   [[ "$(docker container inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" == "true" ]]
 }
 
-# Full image name, for example fbu230304015/sis-project-app:v0.1
+# Full image name, for example fbu230304015/sis-project-app:v1.0
 app_image() {
   printf '%s/%s:%s' "$DOCKERHUB_USER" "$IMAGE_NAME" "$IMAGE_TAG"
 }
